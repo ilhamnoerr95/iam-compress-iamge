@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ImgKit: Resize, Convert &amp; Hapus Background</title>
+  <style>
+    :root {
+      --bg-paper: #F7F6F2;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EFEDE7;
+      --ink: #18181B;
+      --ink-muted: #52525B;
+      --border: #71717A;
+      --border-soft: #D4D1C7;
+      --accent: #115E59;
+      --accent-hover: #0F4C48;
+      --error-bg: #FEF2F2;
+      --error-ink: #B91C1C;
+      --error-border: #B91C1C;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-paper);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    a[href], button:not(:disabled), select:not(:disabled), input[type="checkbox"]:not(:disabled), label[for] {
+      cursor: pointer;
+    }
+
+    button:disabled, select:disabled, input:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .app-header {
+      border-bottom: 1px solid var(--border-soft);
+      background-color: var(--bg-surface);
+      padding: 16px 24px;
+    }
+
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-muted);
+    }
+
+    .workbench {
+      max-width: 1180px;
+      margin: 28px auto;
+      padding: 0 24px 40px;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .controls-panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    label {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .value-readout {
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    .file-input-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .upload-trigger {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 96px;
+      padding: 14px;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-paper);
+      font-size: 0.92rem;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .upload-trigger:hover, .upload-trigger.drag-active {
+      background-color: var(--bg-subtle);
+      border-color: var(--accent);
+    }
+
+    .upload-hint {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      min-height: 44px;
+      accent-color: var(--accent);
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .preset-btn {
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .preset-btn:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    .preset-btn[aria-pressed="true"] {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    select {
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+    }
+
+    .tolerance-box {
+      padding-left: 12px;
+      border-left: 2px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .tolerance-box[hidden] {
+      display: none;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .btn-primary {
+      min-height: 46px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-weight: 600;
+      font-size: 0.96rem;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+      font-weight: 600;
+      font-size: 0.9rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--bg-subtle);
+    }
+
+    .preview-stage {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      min-height: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-banner {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+
+    .status-banner.error {
+      background-color: var(--error-bg);
+      color: var(--error-ink);
+      border: 1px solid var(--error-border);
+    }
+
+    .status-banner.loading {
+      background-color: var(--bg-subtle);
+      color: var(--ink);
+      border: 1px solid var(--border-soft);
+    }
+
+    .status-banner[hidden] {
+      display: none;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--ink-muted);
+    }
+
+    .empty-state h2 {
+      margin: 0 0 8px;
+      font-size: 1.1rem;
+      color: var(--ink);
+    }
+
+    .empty-state p {
+      margin: 0;
+      max-width: 42ch;
+      font-size: 0.93rem;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .compare-grid[hidden], .empty-state[hidden] {
+      display: none;
+    }
+
+    .preview-card {
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .preview-meta {
+      padding: 10px 12px;
+      background-color: var(--bg-paper);
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+
+    .preview-meta strong {
+      font-weight: 600;
+    }
+
+    .preview-meta span {
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .image-frame {
+      height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background-color: var(--bg-paper);
+    }
+
+    /* Checkerboard only on output frame to reveal alpha transparency */
+    .image-frame.checkerboard {
+      background-color: #FFFFFF;
+      background-image:
+        linear-gradient(45deg, #E4E4E7 25%, transparent 25%),
+        linear-gradient(-45deg, #E4E4E7 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #E4E4E7 75%),
+        linear-gradient(-45deg, transparent 75%, #E4E4E7 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .image-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .result-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+    }
+
+    .result-footer[hidden] {
+      display: none;
+    }
+
+    .savings-note {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 860px) {
+      .workbench {
+        grid-template-columns: 1fr;
+        padding: 0 16px 32px;
+        margin-top: 20px;
+      }
+
+      .compare-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .image-frame {
+        height: 240px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1>ImgKit</h1>
+        <p class="subtitle">Resize persentase, konversi format, dan hapus background secara lokal.</p>
+      </div>
+      <button type="button" id="resetBtn" class="btn-secondary">Reset</button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <section class="controls-panel" aria-label="Pengaturan gambar">
+      <div class="field-group">
+        <label for="fileInput">1. Pilih gambar</label>
+        <input id="fileInput" class="file-input-sr" type="file" accept="image/*">
+        <label for="fileInput" id="dropZone" class="upload-trigger" tabindex="0" role="button" aria-label="Pilih atau jatuhkan file gambar">
+          <span id="fileNameLabel">Klik atau jatuhkan gambar di sini</span>
+          <span class="upload-hint">Mendukung PNG, JPG, WebP, BMP, GIF (maks 50 MB)</span>
+        </label>
+      </div>
+
+      <div class="field-group">
+        <div class="field-header">
+          <label for="scaleRange">2. Kecilkan / skala ukuran</label>
+          <span id="scaleValue" class="value-readout">100%</span>
+        </div>
+        <input id="scaleRange" type="range" min="10" max="200" step="5" value="100">
+        <div class="preset-row" role="group" aria-label="Preset persentase ukuran">
+          <button type="button" class="preset-btn" data-scale="25" aria-pressed="false">25%</button>
+          <button type="button" class="preset-btn" data-scale="50" aria-pressed="false">50%</button>
+          <button type="button" class="preset-btn" data-scale="75" aria-pressed="false">75%</button>
+          <button type="button" class="preset-btn" data-scale="100" aria-pressed="true">100%</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="formatSelect">3. Konversi format output</label>
+        <select id="formatSelect">
+          <option value="png">PNG (mendukung transparan)</option>
+          <option value="webp">WebP (ringan &amp; modern)</option>
+          <option value="jpg">JPG / JPEG (ukuran kecil)</option>
+          <option value="bmp">BMP</option>
+          <option value="gif">GIF</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <div class="checkbox-row">
+          <input id="removeBgCheck" type="checkbox">
+          <label for="removeBgCheck">4. Hapus background (otomatis dari tepi)</label>
+        </div>
+        <div id="toleranceBox" class="tolerance-box" hidden>
+          <div class="field-header">
+            <label for="toleranceRange">Toleransi warna background</label>
+            <span id="toleranceValue" class="value-readout">32</span>
+          </div>
+          <input id="toleranceRange" type="range" min="5" max="100" step="1" value="32">
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="processBtn" class="btn-primary" disabled>Proses Gambar</button>
+      </div>
+    </section>
+
+    <section class="preview-stage" aria-label="Pratinjau hasil">
+      <div id="loadingBanner" class="status-banner loading" role="status" aria-live="polite" hidden>
+        Memproses gambar di server Rust lokal...
+      </div>
+      <div id="errorBanner" class="status-banner error" role="alert" hidden></div>
+
+      <div id="emptyState" class="empty-state">
+        <h2>Belum ada gambar dipilih</h2>
+        <p>Pilih gambar di panel kiri untuk melihat pratinjau sebelum dan sesudah diproses.</p>
+      </div>
+
+      <div id="compareGrid" class="compare-grid" hidden>
+        <div class="preview-card">
+          <div class="preview-meta">
+            <strong>Asli</strong>
+            <span id="origMeta"></span>
+          </div>
+          <div class="image-frame">
+            <img id="origPreview" alt="Pratinjau gambar asli" width="400" height="320">
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-meta">
+            <strong>Hasil</strong>
+            <span id="outMeta">Belum diproses</span>
+          </div>
+          <div class="image-frame checkerboard">
+            <img id="outPreview" alt="Pratinjau gambar hasil proses" width="400" height="320" hidden>
+          </div>
+        </div>
+      </div>
+
+      <div id="resultFooter" class="result-footer" hidden>
+        <p id="savingsNote" class="savings-note"></p>
+        <a id="downloadLink" class="btn-secondary" href="#" download="output.png">Unduh Hasil</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const dropZone = document.getElementById("dropZone");
+    const fileNameLabel = document.getElementById("fileNameLabel");
+    const scaleRange = document.getElementById("scaleRange");
+    const scaleValue = document.getElementById("scaleValue");
+    const presetButtons = document.querySelectorAll(".preset-btn");
+    const formatSelect = document.getElementById("formatSelect");
+    const removeBgCheck = document.getElementById("removeBgCheck");
+    const toleranceBox = document.getElementById("toleranceBox");
+    const toleranceRange = document.getElementById("toleranceRange");
+    const toleranceValue = document.getElementById("toleranceValue");
+    const processBtn = document.getElementById("processBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const loadingBanner = document.getElementById("loadingBanner");
+    const errorBanner = document.getElementById("errorBanner");
+    const emptyState = document.getElementById("emptyState");
+    const compareGrid = document.getElementById("compareGrid");
+    const origPreview = document.getElementById("origPreview");
+    const origMeta = document.getElementById("origMeta");
+    const outPreview = document.getElementById("outPreview");
+    const outMeta = document.getElementById("outMeta");
+    const resultFooter = document.getElementById("resultFooter");
+    const savingsNote = document.getElementById("savingsNote");
+    const downloadLink = document.getElementById("downloadLink");
+
+    let currentFile = null;
+    let origObjectUrl = null;
+    let outObjectUrl = null;
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.hidden = false;
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.hidden = true;
+    }
+
+    function syncScaleUi(val) {
+      scaleRange.value = val;
+      scaleValue.textContent = val + "%";
+      presetButtons.forEach((btn) => {
+        btn.setAttribute("aria-pressed", btn.dataset.scale === String(val) ? "true" : "false");
+      });
+    }
+
+    function loadSelectedFile(file) {
+      if (!file) return;
+      clearError();
+      currentFile = file;
+      fileNameLabel.textContent = file.name;
+      processBtn.disabled = false;
+
+      if (origObjectUrl) URL.revokeObjectURL(origObjectUrl);
+      origObjectUrl = URL.createObjectURL(file);
+      origPreview.src = origObjectUrl;
+      origMeta.textContent = formatBytes(file.size);
+
+      if (outObjectUrl) {
+        URL.revokeObjectURL(outObjectUrl);
+        outObjectUrl = null;
+      }
+      outPreview.hidden = true;
+      outPreview.removeAttribute("src");
+      outMeta.textContent = "Siap diproses";
+      resultFooter.hidden = true;
+
+      emptyState.hidden = true;
+      compareGrid.hidden = false;
+    }
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        loadSelectedFile(fileInput.files[0]);
+      }
+    });
+
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("drag-active");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("drag-active");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("drag-active");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        loadSelectedFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    scaleRange.addEventListener("input", () => syncScaleUi(scaleRange.value));
+    presetButtons.forEach((btn) => {
+      btn.addEventListener("click", () => syncScaleUi(btn.dataset.scale));
+    });
+
+    removeBgCheck.addEventListener("change", () => {
+      toleranceBox.hidden = !removeBgCheck.checked;
+      if (removeBgCheck.checked && formatSelect.value === "jpg") {
+        formatSelect.value = "png";
+      }
+    });
+
+    toleranceRange.addEventListener("input", () => {
+      toleranceValue.textContent = toleranceRange.value;
+    });
+
+    processBtn.addEventListener("click", async () => {
+      if (!currentFile) {
+        showError("Pilih gambar terlebih dahulu sebelum memproses.");
+        return;
+      }
+
+      clearError();
+      loadingBanner.hidden = false;
+      processBtn.disabled = true;
+
+      try {
+        const params = new URLSearchParams({
+          scale: scaleRange.value,
+          format: formatSelect.value,
+          remove_bg: removeBgCheck.checked ? "true" : "false",
+          tolerance: toleranceRange.value
+        });
+
+        const res = await fetch("/api/process?" + params.toString(), {
+          method: "POST",
+          body: currentFile
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || "Gagal memproses gambar.");
+        }
+
+        const blob = await res.blob();
+        const origDims = res.headers.get("X-Original-Size") || "";
+        const outDims = res.headers.get("X-Output-Size") || "";
+        const ext = res.headers.get("X-Output-Ext") || formatSelect.value;
+
+        if (origDims) {
+          origMeta.textContent = origDims + " | " + formatBytes(currentFile.size);
+        }
+        outMeta.textContent = (outDims ? outDims + " | " : "") + formatBytes(blob.size);
+
+        if (outObjectUrl) URL.revokeObjectURL(outObjectUrl);
+        outObjectUrl = URL.createObjectURL(blob);
+        outPreview.src = outObjectUrl;
+        outPreview.hidden = false;
+
+        const baseName = currentFile.name.replace(/\.[^.]+$/, "");
+        downloadLink.href = outObjectUrl;
+        downloadLink.download = baseName + "-imgkit." + ext;
+
+        const diffPct = Math.round(((blob.size - currentFile.size) / currentFile.size) * 100);
+        savingsNote.textContent = diffPct <= 0
+          ? "Ukuran file berkurang " + Math.abs(diffPct) + "% (" + formatBytes(currentFile.size) + " -> " + formatBytes(blob.size) + ")"
+          : "Ukuran file menjadi " + formatBytes(blob.size) + " (+" + diffPct + "% dibanding asli)";
+        resultFooter.hidden = false;
+      } catch (err) {
+        showError(err.message || "Terjadi kesalahan saat memproses gambar.");
+      } finally {
+        loadingBanner.hidden = true;
+        processBtn.disabled = !currentFile;
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      clearError();
+      currentFile = null;
+      fileInput.value = "";
+      fileNameLabel.textContent = "Klik atau jatuhkan gambar di sini";
+      syncScaleUi(100);
+      formatSelect.value = "png";
+      removeBgCheck.checked = false;
+      toleranceBox.hidden = true;
+      toleranceRange.value = "32";
+      toleranceValue.textContent = "32";
+      processBtn.disabled = true;
+
+      if (origObjectUrl) {
+        URL.revokeObjectURL(origObjectUrl);
+        origObjectUrl = null;
+      }
+      if (outObjectUrl) {
+        URL.revokeObjectURL(outObjectUrl);
+        outObjectUrl = null;
+      }
+      origPreview.removeAttribute("src");
+      outPreview.removeAttribute("src");
+      outPreview.hidden = true;
+      compareGrid.hidden = true;
+      resultFooter.hidden = true;
+      emptyState.hidden = false;
+    });
+  </script>
+</body>
+</html>
