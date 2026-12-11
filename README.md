@@ -1,0 +1,75 @@
+# ImgKit
+
+Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar serta mengonversi dokumen **PDF ↔ Excel** secara offline di perangkat Anda (tanpa unggah ke server eksternal).
+
+---
+
+## Fitur Utama
+
+### 1. Olah & Kompresi Gambar
+- **Skala Ukuran Fleksibel**: Ubah ukuran gambar dari **1% hingga 200%** menggunakan slider, input angka, atau preset cepat (`25%`, `50%`, `75%`, `100%`).
+- **Konversi Format Output**: Mendukung konversi ke **PNG**, **WebP**, **JPG/JPEG** (dengan pengaturan kualitas kompresi 1%–100%), **BMP**, dan **GIF**.
+- **Hapus & Ganti Background**:
+  - **Mode Penghapusan**: `Edge Flood-fill` (dari tepi gambar untuk menjaga warna bagian dalam objek) atau `Global` (menghapus warna target di seluruh gambar).
+  - **Deteksi & Pemilihan Warna Target**: Deteksi warna otomatis, pemilih warna manual (*color picker*), atau **Pipet Gambar** (*eyedropper*) langsung pada pratinjau gambar asli.
+  - **Pengaturan Detail**: Toleransi warna (`1%–100%`) dan penghalusan tepi anti-halo (*feathering* `0–10`).
+  - **Ganti Latar Belakang**: Transparan, preset warna (Putih, Merah, Biru), atau warna kustom.
+- **Pratinjau Side-by-Side**: Perbandingan langsung gambar asli dan hasil proses beserta informasi dimensi dan penghematan ukuran file.
+
+### 2. Konversi Dokumen (PDF ↔ Excel)
+- **PDF → Excel (`.xlsx`)**:
+  - Mengekstrak teks/tabel dari file PDF berbasis teks menjadi file `.xlsx`.
+  - Opsi memisahkan setiap halaman ke sheet terpisah atau menggabungkan seluruh halaman menjadi 1 sheet (`PDF_Data`), dengan pemformatan numerik otomatis.
+- **Excel / CSV → PDF**:
+  - Mengonversi `.xlsx`, `.xls`, `.xlsm`, `.ods`, dan `.csv` menjadi file PDF.
+  - Pengaturan orientasi halaman: **Otomatis**, **Portrait (A4)**, atau **Landscape (A4)**.
+- **Pratinjau Tabel**: Menampilkan ringkasan dokumen dan pratinjau isi tabel langsung di browser sebelum diunduh.
+
+---
+
+## Teknologi & Dependensi
+
+- **Bahasa**: Rust (Edition 2021)
+- **Server HTTP Lokal**: `tiny_http` (batas unggah maks. 50 MB per permintaan)
+- **Pemrosesan Gambar**: `image`
+- **Pemrosesan Dokumen**: `calamine`, `lopdf`, `rust_xlsxwriter`
+- **Antarmuka Web**: HTML, CSS, dan JavaScript vanilla yang disematkan langsung ke binary (`src/index.html`)
+
+---
+
+## Cara Menjalankan
+
+Pastikan [Rust & Cargo](https://www.rust-lang.org/tools/install) sudah terpasang, lalu jalankan perintah berikut di direktori proyek:
+
+```bash
+cargo run --release
+```
+
+Secara default, server akan berjalan di `http://127.0.0.1:8787` (atau port acak jika `8787` sedang digunakan) dan otomatis membuka browser.
+
+Untuk menjalankan server tanpa membuka browser secara otomatis:
+
+```bash
+cargo run --release -- --no-open
+```
+
+---
+
+## Struktur Proyek
+
+```text
+.
+├── Cargo.toml
+├── Cargo.lock
+└── src/
+    ├── main.rs        # HTTP server lokal, routing API (/api/process, /api/doc/convert)
+    ├── image_ops.rs   # Logika resize, konversi format, kompresi, & hapus/ganti background
+    ├── doc_ops.rs     # Logika konversi PDF ↔ Excel dan pembuatan pratinjau tabel
+    └── index.html     # Antarmuka web single-page (SPA)
+```
+
+---
+
+## Lisensi & Hak Cipta
+
+Copyright © 2026 **ilhamnrachman**. All rights reserved.
