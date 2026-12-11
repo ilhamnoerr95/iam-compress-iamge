@@ -1,6 +1,10 @@
+mod doc_ops;
 mod image_ops;
 
-use image_ops::{process_image, OutputFormat, ProcessOptions};
+use doc_ops::{excel_to_pdf, pdf_to_xlsx, preview_to_json, PdfOrientation};
+use image_ops::{
+    parse_hex_color, process_image, BgRemoveMode, BgRemoveOptions, OutputFormat, ProcessOptions,
+};
 use std::collections::HashMap;
 use std::io::Read;
 use std::process::Command;
@@ -41,6 +45,10 @@ fn main() {
                 let response = handle_process(&mut request, query);
                 let _ = request.respond(response);
             }
+            (Method::Post, "/api/doc/convert") => {
+                let response = handle_doc_convert(&mut request, query);
+                let _ = request.respond(response);
+            }
             _ => {
                 let resp = Response::from_string("Not Found").with_status_code(StatusCode(404));
                 let _ = request.respond(resp);
@@ -70,28 +78,63 @@ fn handle_process(
         .and_then(|s| s.parse().ok())
         .unwrap_or(32);
 
+    let bg_mode = match params.get("bg_mode").map(String::as_str).unwrap_or("edge") {
+        s => match BgRemoveMode::from_str(s) {
+            Ok(m) => m,
+            Err(msg) => return error_response(400, &msg),
+        },
+    };
+
+    let bg_feather: u8 = params
+        .get("bg_feather")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2);
+
+    let bg_target_raw = params
+        .get("bg_target")
+        .map(|s| percent_decode(s))
+        .unwrap_or_default();
+    let target_color = match parse_hex_color(&bg_target_raw) {
+        Ok(c) => c,
+        Err(msg) => return error_response(400, &msg),
+    };
+
+    let bg_replace_raw = params
+        .get("bg_replace")
+        .map(|s| percent_decode(s))
+        .unwrap_or_default();
+    let replace_color = match parse_hex_color(&bg_replace_raw) {
+        Ok(c) => c,
+        Err(msg) => return error_response(400, &msg),
+    };
+
+    let jpeg_quality: u8 = params
+        .get("quality")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(85);
+
     let format_str = params.get("format").map(String::as_str).unwrap_or("png");
     let output_format = match OutputFormat::from_str(format_str) {
         Ok(f) => f,
         Err(msg) => return error_response(400, &msg),
     };
 
-    let mut body = Vec::new();
-    let mut limited = request.as_reader().take((MAX_UPLOAD_BYTES + 1) as u64);
-    if let Err(e) = limited.read_to_end(&mut body) {
-        return error_response(400, &format!("Failed to read request body: {e}"));
-    }
-    if body.is_empty() {
-        return error_response(400, "No image data received.");
-    }
-    if body.len() > MAX_UPLOAD_BYTES {
-        return error_response(413, "Image exceeds 50 MB limit.");
-    }
+    let body = match read_request_body(request, "gambar") {
+        Ok(b) => b,
+        Err((code, msg)) => return error_response(code, &msg),
+    };
 
     let opts = ProcessOptions {
         scale_percent,
         remove_bg,
-        bg_tolerance,
+        bg_options: BgRemoveOptions {
+            tolerance: bg_tolerance,
+            mode: bg_mode,
+            target_color,
+            feather: bg_feather,
+            replace_color,
+        },
+        jpeg_quality,
         output_format,
     };
 
@@ -109,6 +152,80 @@ fn handle_process(
         }
         Err(msg) => error_response(400, &msg),
     }
+}
+
+fn handle_doc_convert(
+    request: &mut tiny_http::Request,
+    query: &str,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let params = parse_query(query);
+    let direction = params
+        .get("direction")
+        .map(String::as_str)
+        .unwrap_or("pdf-to-xlsx");
+    let merge_sheets = params
+        .get("merge_sheets")
+        .map(|s| s == "true" || s == "1")
+        .unwrap_or(false);
+    let orientation_str = params
+        .get("orientation")
+        .map(String::as_str)
+        .unwrap_or("auto");
+    let orientation = match PdfOrientation::from_str(orientation_str) {
+        Ok(o) => o,
+        Err(msg) => return error_response(400, &msg),
+    };
+    let filename = params
+        .get("filename")
+        .map(|s| percent_decode(s))
+        .unwrap_or_default();
+
+    let body = match read_request_body(request, "dokumen") {
+        Ok(b) => b,
+        Err((code, msg)) => return error_response(code, &msg),
+    };
+
+    let result = match direction {
+        "pdf-to-xlsx" => pdf_to_xlsx(&body, merge_sheets),
+        "xlsx-to-pdf" => excel_to_pdf(&body, &filename, orientation),
+        other => Err(format!("Mode konversi tidak dikenal: {other}")),
+    };
+
+    match result {
+        Ok(res) => {
+            let mut resp = Response::from_data(res.bytes);
+            resp.add_header(header("Content-Type", res.mime_type));
+            resp.add_header(header("X-Output-Ext", res.extension));
+            resp.add_header(header("X-Source-Summary", &res.source_summary));
+            resp.add_header(header("X-Output-Summary", &res.output_summary));
+            if let Some(preview) = res.preview.as_ref() {
+                let json = preview_to_json(preview);
+                if json.len() <= 8192 {
+                    resp.add_header(header("X-Doc-Preview", &base64_encode(json.as_bytes())));
+                }
+            }
+            resp
+        }
+        Err(msg) => error_response(400, &msg),
+    }
+}
+
+fn read_request_body(
+    request: &mut tiny_http::Request,
+    label: &str,
+) -> Result<Vec<u8>, (u16, String)> {
+    let mut body = Vec::new();
+    let mut limited = request.as_reader().take((MAX_UPLOAD_BYTES + 1) as u64);
+    if let Err(e) = limited.read_to_end(&mut body) {
+        return Err((400, format!("Gagal membaca data {label}: {e}")));
+    }
+    if body.is_empty() {
+        return Err((400, format!("Tidak ada data {label} yang diterima.")));
+    }
+    if body.len() > MAX_UPLOAD_BYTES {
+        return Err((413, format!("Ukuran {label} melebihi batas 50 MB.")));
+    }
+    Ok(body)
 }
 
 fn error_response(code: u16, msg: &str) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -129,6 +246,62 @@ fn parse_query(query: &str) -> HashMap<String, String> {
         }
     }
     map
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 fn open_browser(url: &str) {
