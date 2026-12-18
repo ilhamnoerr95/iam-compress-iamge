@@ -4,6 +4,8 @@ use image::{
 use std::collections::{HashMap, VecDeque};
 use std::io::Cursor;
 
+use crate::watermark_ops::{apply_watermark, to_grayscale, WatermarkOptions};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     Png,
@@ -115,13 +117,15 @@ pub fn parse_hex_color(s: &str) -> Result<Option<[u8; 3]>, String> {
     Ok(Some([r, g, b]))
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ProcessOptions {
     pub scale_percent: u32,
     pub remove_bg: bool,
     pub bg_options: BgRemoveOptions,
     pub jpeg_quality: u8,
     pub output_format: OutputFormat,
+    pub grayscale: bool,
+    pub watermark: Option<WatermarkOptions>,
 }
 
 pub struct ProcessResult {
@@ -156,6 +160,14 @@ pub fn process_image(input_bytes: &[u8], opts: ProcessOptions) -> Result<Process
 
     if opts.remove_bg {
         img = remove_background_with_options(&img, opts.bg_options);
+    }
+
+    if opts.grayscale {
+        img = to_grayscale(&img);
+    }
+
+    if let Some(wm) = opts.watermark.as_ref() {
+        img = apply_watermark(&img, wm)?;
     }
 
     let width = img.width();
@@ -482,6 +494,8 @@ mod tests {
                 bg_options: BgRemoveOptions::default(),
                 jpeg_quality: 85,
                 output_format: OutputFormat::Webp,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -495,6 +509,8 @@ mod tests {
                 bg_options: BgRemoveOptions::default(),
                 jpeg_quality: 85,
                 output_format: OutputFormat::Png,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -517,6 +533,8 @@ mod tests {
                 },
                 jpeg_quality: 85,
                 output_format: OutputFormat::Png,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -559,6 +577,8 @@ mod tests {
                 },
                 jpeg_quality: 85,
                 output_format: OutputFormat::Png,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -580,6 +600,8 @@ mod tests {
                 bg_options: BgRemoveOptions::default(),
                 jpeg_quality: 85,
                 output_format: OutputFormat::Png,
+                grayscale: false,
+                watermark: None,
             },
         );
         assert!(err.is_err());
@@ -596,6 +618,8 @@ mod tests {
                 bg_options: BgRemoveOptions::default(),
                 jpeg_quality: 10,
                 output_format: OutputFormat::Jpeg,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -607,6 +631,8 @@ mod tests {
                 bg_options: BgRemoveOptions::default(),
                 jpeg_quality: 95,
                 output_format: OutputFormat::Jpeg,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();
@@ -646,6 +672,8 @@ mod tests {
                 },
                 jpeg_quality: 85,
                 output_format: OutputFormat::Png,
+                grayscale: false,
+                watermark: None,
             },
         )
         .unwrap();

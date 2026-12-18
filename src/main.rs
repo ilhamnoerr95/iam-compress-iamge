@@ -1,10 +1,12 @@
 mod doc_ops;
 mod image_ops;
+mod watermark_ops;
 
 use doc_ops::{excel_to_pdf, pdf_to_xlsx, preview_to_json, PdfOrientation};
 use image_ops::{
     parse_hex_color, process_image, BgRemoveMode, BgRemoveOptions, OutputFormat, ProcessOptions,
 };
+use watermark_ops::{WatermarkLayout, WatermarkOptions, MAX_TEXT_CHARS};
 use std::collections::HashMap;
 use std::io::Read;
 use std::process::Command;
@@ -119,6 +121,30 @@ fn handle_process(
         Err(msg) => return error_response(400, &msg),
     };
 
+    let grayscale = is_true(params.get("grayscale"));
+
+    let watermark = if is_true(params.get("watermark")) {
+        let text = params.get("wm_text").map(|s| percent_decode(s)).unwrap_or_default();
+        if text.trim().is_empty() {
+            return error_response(400, "Teks watermark tidak boleh kosong.");
+        }
+        if text.trim().chars().count() > MAX_TEXT_CHARS {
+            return error_response(400, &format!("Teks watermark maksimal {MAX_TEXT_CHARS} karakter."));
+        }
+        let layout = match WatermarkLayout::from_str(params.get("wm_layout").map(String::as_str).unwrap_or("tile")) {
+            Ok(l) => l,
+            Err(msg) => return error_response(400, &msg),
+        };
+        Some(WatermarkOptions {
+            text,
+            opacity_percent: params.get("wm_opacity").and_then(|s| s.parse().ok()).unwrap_or(40),
+            size_percent: params.get("wm_size").and_then(|s| s.parse().ok()).unwrap_or(6),
+            layout,
+        })
+    } else {
+        None
+    };
+
     let body = match read_request_body(request, "gambar") {
         Ok(b) => b,
         Err((code, msg)) => return error_response(code, &msg),
@@ -136,6 +162,8 @@ fn handle_process(
         },
         jpeg_quality,
         output_format,
+        grayscale,
+        watermark,
     };
 
     match process_image(&body, opts) {
@@ -208,6 +236,10 @@ fn handle_doc_convert(
         }
         Err(msg) => error_response(400, &msg),
     }
+}
+
+fn is_true(v: Option<&String>) -> bool {
+    v.map(|s| s == "true" || s == "1").unwrap_or(false)
 }
 
 fn read_request_body(

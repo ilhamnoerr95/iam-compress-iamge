@@ -353,6 +353,14 @@
       outline-offset: 2px;
     }
 
+    input[type="text"] {
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+    }
+
     select {
       min-height: 44px;
       padding: 8px 12px;
@@ -806,6 +814,48 @@
         </div>
       </div>
 
+      <div class="field-group">
+        <div class="checkbox-row">
+          <input id="grayscaleCheck" type="checkbox">
+          <label for="grayscaleCheck">5. Ubah jadi hitam putih (grayscale)</label>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="checkbox-row">
+          <input id="watermarkCheck" type="checkbox">
+          <label for="watermarkCheck">6. Tambah watermark</label>
+        </div>
+        <div id="watermarkBox" class="sub-box" hidden>
+          <div class="field-group">
+            <label for="wmTextInput">Teks watermark</label>
+            <input id="wmTextInput" type="text" maxlength="40" value="HAK CIPTA" autocomplete="off">
+            <p class="field-hint">Huruf A-Z, angka, dan . , - _ : / @ &amp; ( ). Maks 40 karakter.</p>
+          </div>
+          <div class="field-group">
+            <label for="wmLayoutSelect">Pola</label>
+            <select id="wmLayoutSelect">
+              <option value="tile">Berulang miring di seluruh gambar (sulit dihapus)</option>
+              <option value="center">Satu teks di tengah</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <div class="field-header">
+              <label for="wmOpacityRange">Opasitas</label>
+              <span id="wmOpacityValue" class="value-readout">40%</span>
+            </div>
+            <input id="wmOpacityRange" type="range" min="5" max="100" step="1" value="40">
+          </div>
+          <div class="field-group">
+            <div class="field-header">
+              <label for="wmSizeRange">Ukuran teks</label>
+              <span id="wmSizeValue" class="value-readout">6%</span>
+            </div>
+            <input id="wmSizeRange" type="range" min="2" max="30" step="1" value="6">
+          </div>
+        </div>
+      </div>
+
       <div class="actions">
         <button type="button" id="processBtn" class="btn-primary" disabled>Proses Gambar</button>
       </div>
@@ -997,6 +1047,25 @@
     const bgReplacePicker = document.getElementById("bgReplacePicker");
     const origFrame = document.getElementById("origFrame");
     const processBtn = document.getElementById("processBtn");
+    const grayscaleCheck = document.getElementById("grayscaleCheck");
+    const watermarkCheck = document.getElementById("watermarkCheck");
+    const watermarkBox = document.getElementById("watermarkBox");
+    const wmTextInput = document.getElementById("wmTextInput");
+    const wmLayoutSelect = document.getElementById("wmLayoutSelect");
+    const wmOpacityRange = document.getElementById("wmOpacityRange");
+    const wmOpacityValue = document.getElementById("wmOpacityValue");
+    const wmSizeRange = document.getElementById("wmSizeRange");
+    const wmSizeValue = document.getElementById("wmSizeValue");
+
+    watermarkCheck.addEventListener("change", () => {
+      watermarkBox.hidden = !watermarkCheck.checked;
+    });
+    wmOpacityRange.addEventListener("input", () => {
+      wmOpacityValue.textContent = wmOpacityRange.value + "%";
+    });
+    wmSizeRange.addEventListener("input", () => {
+      wmSizeValue.textContent = wmSizeRange.value + "%";
+    });
 
     let bgTargetMode = "auto";
     let bgReplaceValue = "transparent";
@@ -1269,6 +1338,11 @@
       syncQualityUi(qualityPct, true);
       syncToleranceUi(tolPct, true);
 
+      if (watermarkCheck.checked && !wmTextInput.value.trim()) {
+        showError("Isi teks watermark terlebih dahulu.");
+        return;
+      }
+
       clearError();
       loadingBanner.hidden = false;
       processBtn.disabled = true;
@@ -1283,7 +1357,13 @@
           bg_mode: bgModeSelect.value,
           bg_target: bgTargetMode === "manual" ? bgTargetPicker.value : "auto",
           bg_feather: featherRange.value,
-          bg_replace: bgReplaceValue
+          bg_replace: bgReplaceValue,
+          grayscale: grayscaleCheck.checked ? "true" : "false",
+          watermark: watermarkCheck.checked ? "true" : "false",
+          wm_text: wmTextInput.value.trim(),
+          wm_layout: wmLayoutSelect.value,
+          wm_opacity: wmOpacityRange.value,
+          wm_size: wmSizeRange.value
         });
 
         const res = await fetch("/api/process?" + params.toString(), {
@@ -1347,6 +1427,15 @@
       featherRange.value = "2";
       featherValue.textContent = "2";
       setBgReplace("transparent");
+      grayscaleCheck.checked = false;
+      watermarkCheck.checked = false;
+      watermarkBox.hidden = true;
+      wmTextInput.value = "HAK CIPTA";
+      wmLayoutSelect.value = "tile";
+      wmOpacityRange.value = "40";
+      wmOpacityValue.textContent = "40%";
+      wmSizeRange.value = "6";
+      wmSizeValue.textContent = "6%";
       processBtn.disabled = true;
 
       if (origObjectUrl) {
