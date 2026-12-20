@@ -1,6 +1,6 @@
 # ImgKit
 
-Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar serta mengonversi dokumen **PDF ↔ Excel** secara offline di perangkat Anda (tanpa unggah ke server eksternal).
+Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar serta mengonversi dokumen **PDF ↔ Excel** dan **PDF ↔ Word** secara offline di perangkat Anda (tanpa unggah ke server eksternal).
 
 ---
 
@@ -16,14 +16,20 @@ Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar se
   - **Ganti Latar Belakang**: Transparan, preset warna (Putih, Merah, Biru), atau warna kustom.
 - **Pratinjau Side-by-Side**: Perbandingan langsung gambar asli dan hasil proses beserta informasi dimensi dan penghematan ukuran file.
 
-### 2. Konversi Dokumen (PDF ↔ Excel)
+### 2. Konversi Dokumen (PDF ↔ Excel & PDF ↔ Word)
 - **PDF → Excel (`.xlsx`)**:
   - Mengekstrak teks/tabel dari file PDF berbasis teks menjadi file `.xlsx`.
   - Opsi memisahkan setiap halaman ke sheet terpisah atau menggabungkan seluruh halaman menjadi 1 sheet (`PDF_Data`), dengan pemformatan numerik otomatis.
 - **Excel / CSV → PDF**:
   - Mengonversi `.xlsx`, `.xls`, `.xlsm`, `.ods`, dan `.csv` menjadi file PDF.
   - Pengaturan orientasi halaman: **Otomatis**, **Portrait (A4)**, atau **Landscape (A4)**.
-- **Pratinjau Tabel**: Menampilkan ringkasan dokumen dan pratinjau isi tabel langsung di browser sebelum diunduh.
+- **Word (`.docx`) → PDF**:
+  - Mengonversi dokumen `.docx` menjadi PDF dengan mempertahankan heading, format tebal/miring/garis bawah/warna, daftar bullet/bernomor, tabel, gambar tertanam, dan penjajaran paragraf.
+  - Pengaturan orientasi halaman: **Otomatis** (mengikuti dokumen), **Portrait (A4)**, atau **Landscape (A4)**.
+- **PDF → Word (`.docx`)**:
+  - Mengekstrak teks, heading, gaya tebal/miring, dan tabel dari PDF berbasis teks menjadi dokumen `.docx` yang dapat diedit.
+  - Opsi penggabungan baris paragraf otomatis dan pemisah halaman (*Page Break*).
+- **Pratinjau Dokumen**: Menampilkan ringkasan dokumen serta pratinjau tabel, isi dokumen Word, atau pratinjau PDF langsung di browser sebelum diunduh.
 
 ---
 
@@ -32,7 +38,7 @@ Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar se
 - **Bahasa**: Rust (Edition 2021)
 - **Server HTTP Lokal**: `tiny_http` (batas unggah maks. 50 MB per permintaan)
 - **Pemrosesan Gambar**: `image`
-- **Pemrosesan Dokumen**: `calamine`, `lopdf`, `rust_xlsxwriter`
+- **Pemrosesan Dokumen**: `calamine`, `lopdf`, `rust_xlsxwriter`, `quick-xml`, `zip`
 - **Antarmuka Web**: HTML, CSS, dan JavaScript vanilla yang disematkan langsung ke binary (`src/index.html`)
 
 ---
@@ -64,8 +70,9 @@ cargo run --release -- --no-open
 └── src/
     ├── main.rs        # HTTP server lokal, routing API (/api/process, /api/doc/convert)
     ├── image_ops.rs   # Logika resize, konversi format, kompresi, & hapus/ganti background
-    ├── doc_ops.rs     # Logika konversi PDF ↔ Excel dan pembuatan pratinjau tabel
-    └── index.html     # Antarmuka web single-page (SPA)
+    ├── doc_ops.rs       # Logika konversi PDF ↔ Excel dan pembuatan pratinjau
+    ├── word_ops.rs      # Logika konversi Word (.docx) ↔ PDF
+    └── index.html       # Antarmuka web single-page (SPA)
 ```
 
 ---

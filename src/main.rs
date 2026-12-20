@@ -1,12 +1,14 @@
 mod doc_ops;
 mod image_ops;
 mod watermark_ops;
+mod word_ops;
 
 use doc_ops::{excel_to_pdf, pdf_to_xlsx, preview_to_json, PdfOrientation};
 use image_ops::{
     parse_hex_color, process_image, BgRemoveMode, BgRemoveOptions, OutputFormat, ProcessOptions,
 };
 use watermark_ops::{WatermarkLayout, WatermarkOptions, MAX_TEXT_CHARS};
+use word_ops::{docx_to_pdf, pdf_to_docx};
 use std::collections::HashMap;
 use std::io::Read;
 use std::process::Command;
@@ -195,6 +197,14 @@ fn handle_doc_convert(
         .get("merge_sheets")
         .map(|s| s == "true" || s == "1")
         .unwrap_or(false);
+    let page_breaks = params
+        .get("page_breaks")
+        .map(|s| s == "true" || s == "1")
+        .unwrap_or(true);
+    let unwrap_paragraphs = params
+        .get("unwrap_paragraphs")
+        .map(|s| s == "true" || s == "1")
+        .unwrap_or(true);
     let orientation_str = params
         .get("orientation")
         .map(String::as_str)
@@ -216,6 +226,8 @@ fn handle_doc_convert(
     let result = match direction {
         "pdf-to-xlsx" => pdf_to_xlsx(&body, merge_sheets),
         "xlsx-to-pdf" => excel_to_pdf(&body, &filename, orientation),
+        "docx-to-pdf" => docx_to_pdf(&body, orientation),
+        "pdf-to-docx" => pdf_to_docx(&body, page_breaks, unwrap_paragraphs),
         other => Err(format!("Mode konversi tidak dikenal: {other}")),
     };
 

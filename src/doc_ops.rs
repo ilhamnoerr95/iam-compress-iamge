@@ -31,25 +31,42 @@ pub struct SheetPreview {
     pub rows: Vec<Vec<String>>,
 }
 
+pub struct WordPreviewBlock {
+    pub kind: String,
+    pub text: String,
+    pub rows: Vec<Vec<String>>,
+}
+
+pub struct WordPreview {
+    pub total_paragraphs: usize,
+    pub total_tables: usize,
+    pub blocks: Vec<WordPreviewBlock>,
+}
+
+pub enum DocPreview {
+    Sheet(SheetPreview),
+    Word(WordPreview),
+}
+
 pub struct DocConvertResult {
     pub bytes: Vec<u8>,
     pub mime_type: &'static str,
     pub extension: &'static str,
     pub source_summary: String,
     pub output_summary: String,
-    pub preview: Option<SheetPreview>,
+    pub preview: Option<DocPreview>,
 }
 
 #[derive(Debug, Clone)]
-struct TableCell {
-    text: String,
-    is_numeric: bool,
+pub(crate) struct TableCell {
+    pub text: String,
+    pub is_numeric: bool,
 }
 
 #[derive(Debug, Clone)]
-struct SheetTable {
-    name: String,
-    rows: Vec<Vec<TableCell>>,
+pub(crate) struct SheetTable {
+    pub name: String,
+    pub rows: Vec<Vec<TableCell>>,
 }
 
 #[derive(Debug, Clone)]
@@ -57,6 +74,16 @@ struct TextSpan {
     x: f64,
     y: f64,
     text: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RichTextSpan {
+    pub x: f64,
+    pub y: f64,
+    pub font_size: f64,
+    pub is_bold: bool,
+    pub is_italic: bool,
+    pub text: String,
 }
 
 pub fn pdf_to_xlsx(pdf_bytes: &[u8], merge_sheets: bool) -> Result<DocConvertResult, String> {
@@ -139,7 +166,7 @@ pub fn pdf_to_xlsx(pdf_bytes: &[u8], merge_sheets: bool) -> Result<DocConvertRes
         extension: "xlsx",
         source_summary: format!("{total_pages} halaman PDF"),
         output_summary: format!("{sheet_count} sheet, {total_rows_written} baris"),
-        preview: preview_sheet,
+        preview: preview_sheet.map(DocPreview::Sheet),
     })
 }
 
@@ -161,7 +188,7 @@ pub fn excel_to_pdf(
             .iter()
             .map(|r| r.iter().map(|c| c.text.clone()).collect())
             .collect();
-        build_preview(&t.name, &raw_rows)
+        DocPreview::Sheet(build_preview(&t.name, &raw_rows))
     });
 
     let (pdf_bytes, page_count) = render_tables_to_pdf(&tables, orientation)?;
@@ -259,35 +286,75 @@ fn build_preview(name: &str, rows: &[Vec<String>]) -> SheetPreview {
     }
 }
 
-pub fn preview_to_json(preview: &SheetPreview) -> String {
-    let mut out = String::from("{");
-    out.push_str("\"name\":");
-    push_json_str(&mut out, &preview.name);
-    let _ = write!(
-        out,
-        ",\"total_rows\":{},\"total_cols\":{},\"rows\":[",
-        preview.total_rows, preview.total_cols
-    );
-    for (ri, row) in preview.rows.iter().enumerate() {
-        if ri > 0 {
-            out.push(',');
-        }
-        out.push('[');
-        for (ci, cell) in row.iter().enumerate() {
-            if ci > 0 {
-                out.push(',');
+pub fn preview_to_json(preview: &DocPreview) -> String {
+    match preview {
+        DocPreview::Sheet(s) => {
+            let mut out = String::from("{\"kind\":\"sheet\",\"name\":");
+            push_json_str(&mut out, &s.name);
+            let _ = write!(
+                out,
+                ",\"total_rows\":{},\"total_cols\":{},\"rows\":[",
+                s.total_rows, s.total_cols
+            );
+            for (ri, row) in s.rows.iter().enumerate() {
+                if ri > 0 {
+                    out.push(',');
+                }
+                out.push('[');
+                for (ci, cell) in row.iter().enumerate() {
+                    if ci > 0 {
+                        out.push(',');
+                    }
+                    push_json_str(&mut out, cell);
+                }
+                out.push(']');
             }
-            push_json_str(&mut out, cell);
+            out.push_str("]}");
+            out
         }
-        out.push(']');
+        DocPreview::Word(w) => {
+            let mut out = String::from("{\"kind\":\"word\"");
+            let _ = write!(
+                out,
+                ",\"total_paragraphs\":{},\"total_tables\":{},\"blocks\":[",
+                w.total_paragraphs, w.total_tables
+            );
+            for (bi, block) in w.blocks.iter().enumerate() {
+                if bi > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"kind\":");
+                push_json_str(&mut out, &block.kind);
+                out.push_str(",\"text\":");
+                push_json_str(&mut out, &block.text);
+                if !block.rows.is_empty() {
+                    out.push_str(",\"rows\":[");
+                    for (ri, row) in block.rows.iter().enumerate() {
+                        if ri > 0 {
+                            out.push(',');
+                        }
+                        out.push('[');
+                        for (ci, cell) in row.iter().enumerate() {
+                            if ci > 0 {
+                                out.push(',');
+                            }
+                            push_json_str(&mut out, cell);
+                        }
+                        out.push(']');
+                    }
+                    out.push(']');
+                }
+                out.push('}');
+            }
+            out.push_str("]}");
+            out
+        }
     }
-    out.push_str("]}");
-    out
 }
 
 fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
-    for ch in s.chars().take(120) {
+    for ch in s.chars().take(160) {
         match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
@@ -301,13 +368,54 @@ fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
 }
 
+struct FontStyleInfo<'a> {
+    encoding: Option<Encoding<'a>>,
+    is_bold: bool,
+    is_italic: bool,
+}
+
 fn extract_page_spans(doc: &Document, page_id: lopdf::ObjectId) -> Result<Vec<TextSpan>, String> {
+    let rich = extract_page_rich_spans(doc, page_id)?;
+    Ok(rich
+        .into_iter()
+        .map(|r| TextSpan {
+            x: r.x,
+            y: r.y,
+            text: r.text,
+        })
+        .collect())
+}
+
+pub(crate) fn extract_page_rich_spans(
+    doc: &Document,
+    page_id: lopdf::ObjectId,
+) -> Result<Vec<RichTextSpan>, String> {
     let fonts = doc.get_page_fonts(page_id).unwrap_or_default();
-    let mut encodings: BTreeMap<Vec<u8>, Encoding<'_>> = BTreeMap::new();
+    let mut font_infos: BTreeMap<Vec<u8>, FontStyleInfo<'_>> = BTreeMap::new();
     for (name, font) in fonts {
-        if let Ok(enc) = font.get_font_encoding(doc) {
-            encodings.insert(name, enc);
-        }
+        let encoding = font.get_font_encoding(doc).ok();
+        let base_font = font
+            .get(b"BaseFont")
+            .ok()
+            .and_then(|o| o.as_name().ok())
+            .map(|n| String::from_utf8_lossy(n).to_ascii_lowercase())
+            .unwrap_or_default();
+        let is_bold = base_font.contains("bold")
+            || base_font.contains("black")
+            || base_font.contains("heavy")
+            || base_font.contains("demi")
+            || base_font.contains("semibold");
+        let is_italic = base_font.contains("italic")
+            || base_font.contains("oblique")
+            || base_font.contains("slanted");
+        font_infos.insert(
+            name,
+            FontStyleInfo {
+                encoding,
+                is_bold,
+                is_italic,
+            },
+        );
     }
 
     let content_bytes = doc
@@ -322,8 +430,8 @@ fn extract_page_spans(doc: &Document, page_id: lopdf::ObjectId) -> Result<Vec<Te
     let mut tlm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut leading = 0.0f64;
     let mut font_size = 10.0f64;
-    let mut current_encoding: Option<&Encoding<'_>> = None;
-    let mut spans: Vec<TextSpan> = Vec::new();
+    let mut current_font: Option<&FontStyleInfo<'_>> = None;
+    let mut spans: Vec<RichTextSpan> = Vec::new();
 
     for op in &content.operations {
         match op.operator.as_str() {
@@ -345,7 +453,7 @@ fn extract_page_spans(doc: &Document, page_id: lopdf::ObjectId) -> Result<Vec<Te
             "ET" => {}
             "Tf" => {
                 if let Some(Ok(font_name)) = op.operands.first().map(|o| o.as_name()) {
-                    current_encoding = encodings.get(font_name);
+                    current_font = font_infos.get(font_name);
                 }
                 if let Some(sz) = op.operands.get(1).and_then(obj_as_f64) {
                     if sz > 0.0 {
@@ -383,29 +491,38 @@ fn extract_page_spans(doc: &Document, page_id: lopdf::ObjectId) -> Result<Vec<Te
             }
             "Tj" => {
                 if let Some(Object::String(bytes, _)) = op.operands.first() {
-                    let text = decode_pdf_bytes(current_encoding, bytes);
-                    push_span(&mut spans, tm, ctm, font_size, &mut tm[4], text);
+                    let text = decode_pdf_bytes(current_font.and_then(|f| f.encoding.as_ref()), bytes);
+                    let (is_bold, is_italic) = current_font
+                        .map(|f| (f.is_bold, f.is_italic))
+                        .unwrap_or((false, false));
+                    push_rich_span(&mut spans, tm, ctm, font_size, is_bold, is_italic, &mut tm[4], text);
                 }
             }
             "'" => {
                 tlm = mul_matrix([1.0, 0.0, 0.0, 1.0, 0.0, -leading], tlm);
                 tm = tlm;
                 if let Some(Object::String(bytes, _)) = op.operands.first() {
-                    let text = decode_pdf_bytes(current_encoding, bytes);
-                    push_span(&mut spans, tm, ctm, font_size, &mut tm[4], text);
+                    let text = decode_pdf_bytes(current_font.and_then(|f| f.encoding.as_ref()), bytes);
+                    let (is_bold, is_italic) = current_font
+                        .map(|f| (f.is_bold, f.is_italic))
+                        .unwrap_or((false, false));
+                    push_rich_span(&mut spans, tm, ctm, font_size, is_bold, is_italic, &mut tm[4], text);
                 }
             }
             "\"" if op.operands.len() >= 3 => {
                 tlm = mul_matrix([1.0, 0.0, 0.0, 1.0, 0.0, -leading], tlm);
                 tm = tlm;
                 if let Object::String(bytes, _) = &op.operands[2] {
-                    let text = decode_pdf_bytes(current_encoding, bytes);
-                    push_span(&mut spans, tm, ctm, font_size, &mut tm[4], text);
+                    let text = decode_pdf_bytes(current_font.and_then(|f| f.encoding.as_ref()), bytes);
+                    let (is_bold, is_italic) = current_font
+                        .map(|f| (f.is_bold, f.is_italic))
+                        .unwrap_or((false, false));
+                    push_rich_span(&mut spans, tm, ctm, font_size, is_bold, is_italic, &mut tm[4], text);
                 }
             }
             "TJ" => {
                 if let Some(Object::Array(arr)) = op.operands.first() {
-                    collect_tj_spans(&mut spans, arr, current_encoding, &mut tm, ctm, font_size);
+                    collect_tj_rich_spans(&mut spans, arr, current_font, &mut tm, ctm, font_size);
                 }
             }
             _ => {}
@@ -415,10 +532,10 @@ fn extract_page_spans(doc: &Document, page_id: lopdf::ObjectId) -> Result<Vec<Te
     Ok(spans)
 }
 
-fn collect_tj_spans(
-    spans: &mut Vec<TextSpan>,
+fn collect_tj_rich_spans(
+    spans: &mut Vec<RichTextSpan>,
     arr: &[Object],
-    encoding: Option<&Encoding<'_>>,
+    font_info: Option<&FontStyleInfo<'_>>,
     tm: &mut [f64; 6],
     ctm: [f64; 6],
     font_size: f64,
@@ -426,6 +543,10 @@ fn collect_tj_spans(
     let mut buf = String::new();
     let mut start_tm = *tm;
     let scale_x = (tm[0] * tm[0] + tm[1] * tm[1]).sqrt().max(0.1);
+    let encoding = font_info.and_then(|f| f.encoding.as_ref());
+    let (is_bold, is_italic) = font_info
+        .map(|f| (f.is_bold, f.is_italic))
+        .unwrap_or((false, false));
 
     for item in arr {
         match item {
@@ -443,9 +564,13 @@ fn collect_tj_spans(
                 if *n <= -900 {
                     if !buf.trim().is_empty() {
                         let combined = mul_matrix(start_tm, ctm);
-                        spans.push(TextSpan {
+                        let eff_scale = (combined[0] * combined[0] + combined[1] * combined[1]).sqrt().max(0.1);
+                        spans.push(RichTextSpan {
                             x: combined[4],
                             y: combined[5],
+                            font_size: (font_size * eff_scale).clamp(4.0, 96.0),
+                            is_bold,
+                            is_italic,
                             text: buf.trim().to_string(),
                         });
                     }
@@ -465,9 +590,13 @@ fn collect_tj_spans(
                 if nf <= -900.0 {
                     if !buf.trim().is_empty() {
                         let combined = mul_matrix(start_tm, ctm);
-                        spans.push(TextSpan {
+                        let eff_scale = (combined[0] * combined[0] + combined[1] * combined[1]).sqrt().max(0.1);
+                        spans.push(RichTextSpan {
                             x: combined[4],
                             y: combined[5],
+                            font_size: (font_size * eff_scale).clamp(4.0, 96.0),
+                            is_bold,
+                            is_italic,
                             text: buf.trim().to_string(),
                         });
                     }
@@ -487,28 +616,38 @@ fn collect_tj_spans(
 
     if !buf.trim().is_empty() {
         let combined = mul_matrix(start_tm, ctm);
-        spans.push(TextSpan {
+        let eff_scale = (combined[0] * combined[0] + combined[1] * combined[1]).sqrt().max(0.1);
+        spans.push(RichTextSpan {
             x: combined[4],
             y: combined[5],
+            font_size: (font_size * eff_scale).clamp(4.0, 96.0),
+            is_bold,
+            is_italic,
             text: buf.trim().to_string(),
         });
     }
 }
 
-fn push_span(
-    spans: &mut Vec<TextSpan>,
+fn push_rich_span(
+    spans: &mut Vec<RichTextSpan>,
     tm: [f64; 6],
     ctm: [f64; 6],
     font_size: f64,
+    is_bold: bool,
+    is_italic: bool,
     tm_x: &mut f64,
     text: String,
 ) {
     let trimmed = text.trim();
     if !trimmed.is_empty() {
         let combined = mul_matrix(tm, ctm);
-        spans.push(TextSpan {
+        let eff_scale = (combined[0] * combined[0] + combined[1] * combined[1]).sqrt().max(0.1);
+        spans.push(RichTextSpan {
             x: combined[4],
             y: combined[5],
+            font_size: (font_size * eff_scale).clamp(4.0, 96.0),
+            is_bold,
+            is_italic,
             text: trimmed.to_string(),
         });
     }
@@ -864,13 +1003,21 @@ fn trim_empty_edges(mut rows: Vec<Vec<TableCell>>) -> Vec<Vec<TableCell>> {
     rows
 }
 
-struct PdfPageBuffer {
-    width: f64,
-    height: f64,
-    stream: String,
+pub(crate) struct PdfImageResource {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub jpeg_bytes: Vec<u8>,
 }
 
-fn render_tables_to_pdf(
+pub(crate) struct PdfPageBuffer {
+    pub width: f64,
+    pub height: f64,
+    pub stream: String,
+    pub images: Vec<PdfImageResource>,
+}
+
+pub(crate) fn render_tables_to_pdf(
     tables: &[SheetTable],
     orientation: PdfOrientation,
 ) -> Result<(Vec<u8>, usize), String> {
@@ -1010,12 +1157,13 @@ fn start_sheet_page(
         width: page_w,
         height: page_h,
         stream,
+        images: Vec::new(),
     });
     rule_y - 10.0
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_table_row(
+pub(crate) fn draw_table_row(
     stream: &mut String,
     start_x: f64,
     top_y: f64,
@@ -1096,7 +1244,7 @@ fn draw_table_row(
     }
 }
 
-fn compute_col_widths(
+pub(crate) fn compute_col_widths(
     rows: &[Vec<TableCell>],
     col_count: usize,
     usable_w: f64,
@@ -1119,7 +1267,7 @@ fn compute_col_widths(
     raw.into_iter().map(|w| w * usable_w / sum).collect()
 }
 
-fn wrap_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
+pub(crate) fn wrap_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
     if text.trim().is_empty() {
         return vec![String::new()];
     }
@@ -1167,12 +1315,12 @@ fn wrap_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
     lines
 }
 
-fn approx_text_width(text: &str, font_size: f64, bold: bool) -> f64 {
+pub(crate) fn approx_text_width(text: &str, font_size: f64, bold: bool) -> f64 {
     let factor = if bold { 0.58 } else { 0.52 };
     (text.chars().count() as f64) * font_size * factor
 }
 
-fn escape_pdf_winansi(text: &str) -> String {
+pub(crate) fn escape_pdf_winansi(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         let byte = match ch {
@@ -1202,17 +1350,26 @@ fn escape_pdf_winansi(text: &str) -> String {
     out
 }
 
-fn assemble_pdf_document(pages: &[PdfPageBuffer]) -> Vec<u8> {
+pub(crate) fn assemble_pdf_document(pages: &[PdfPageBuffer]) -> Vec<u8> {
     // Object layout:
     // 1: Catalog
     // 2: Pages
     // 3: Font /F1 (Helvetica)
     // 4: Font /F2 (Helvetica-Bold)
-    // 5.. : pairs of (Page obj, Content stream obj)
+    // 5: Font /F3 (Helvetica-Oblique)
+    // 6: Font /F4 (Helvetica-BoldOblique)
+    // 7.. : per page: Page obj, Content stream obj, followed by optional Image XObjects
     let mut pdf = Vec::<u8>::new();
     pdf.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
 
-    let mut offsets = Vec::<usize>::new();
+    let mut next_id = 7usize;
+    let mut page_obj_ids = Vec::with_capacity(pages.len());
+    for page in pages {
+        page_obj_ids.push(next_id);
+        next_id += 2 + page.images.len();
+    }
+
+    let mut offsets = Vec::<usize>::with_capacity(next_id - 1);
 
     // 1: Catalog
     offsets.push(pdf.len());
@@ -1221,8 +1378,7 @@ fn assemble_pdf_document(pages: &[PdfPageBuffer]) -> Vec<u8> {
     // 2: Pages
     offsets.push(pdf.len());
     let mut kids = String::new();
-    for i in 0..pages.len() {
-        let page_obj_id = 5 + i * 2;
+    for &page_obj_id in &page_obj_ids {
         let _ = write!(kids, "{page_obj_id} 0 R ");
     }
     let pages_obj = format!(
@@ -1243,13 +1399,35 @@ fn assemble_pdf_document(pages: &[PdfPageBuffer]) -> Vec<u8> {
         b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
     );
 
+    // 5: Helvetica-Oblique
+    offsets.push(pdf.len());
+    pdf.extend_from_slice(
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>\nendobj\n",
+    );
+
+    // 6: Helvetica-BoldOblique
+    offsets.push(pdf.len());
+    pdf.extend_from_slice(
+        b"6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>\nendobj\n",
+    );
+
     for (i, page) in pages.iter().enumerate() {
-        let page_id = 5 + i * 2;
+        let page_id = page_obj_ids[i];
         let content_id = page_id + 1;
+
+        let mut xobject_res = String::new();
+        if !page.images.is_empty() {
+            xobject_res.push_str(" /XObject << ");
+            for (j, img) in page.images.iter().enumerate() {
+                let img_id = page_id + 2 + j;
+                let _ = write!(xobject_res, "/{} {} 0 R ", img.name, img_id);
+            }
+            xobject_res.push_str(">>");
+        }
 
         offsets.push(pdf.len());
         let page_obj = format!(
-            "{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {content_id} 0 R >>\nendobj\n",
+            "{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >>{xobject_res} >> /Contents {content_id} 0 R >>\nendobj\n",
             page.width, page.height
         );
         pdf.extend_from_slice(page_obj.as_bytes());
@@ -1263,6 +1441,20 @@ fn assemble_pdf_document(pages: &[PdfPageBuffer]) -> Vec<u8> {
         pdf.extend_from_slice(content_header.as_bytes());
         pdf.extend_from_slice(stream_bytes);
         pdf.extend_from_slice(b"\nendstream\nendobj\n");
+
+        for (j, img) in page.images.iter().enumerate() {
+            let img_id = page_id + 2 + j;
+            offsets.push(pdf.len());
+            let img_header = format!(
+                "{img_id} 0 obj\n<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+                img.width,
+                img.height,
+                img.jpeg_bytes.len()
+            );
+            pdf.extend_from_slice(img_header.as_bytes());
+            pdf.extend_from_slice(&img.jpeg_bytes);
+            pdf.extend_from_slice(b"\nendstream\nendobj\n");
+        }
     }
 
     let xref_offset = pdf.len();
@@ -1299,13 +1491,16 @@ mod tests {
         let pdf_roundtrip = excel_to_pdf(&xlsx_res.bytes, "roundtrip.xlsx", PdfOrientation::Portrait).unwrap();
         assert!(pdf_roundtrip.bytes.starts_with(b"%PDF-1.4"));
         let preview = xlsx_res.preview.unwrap();
-        let flat: String = preview
-            .rows
-            .iter()
-            .flat_map(|r| r.iter())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let flat: String = match preview {
+            DocPreview::Sheet(s) => s
+                .rows
+                .iter()
+                .flat_map(|r| r.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" "),
+            DocPreview::Word(_) => panic!("expected sheet preview"),
+        };
         assert!(flat.contains("Produk"));
         assert!(flat.contains("Kopi Arabika"));
         assert!(flat.contains("45000"));

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ImgKit: Olah Gambar &amp; Konversi PDF ↔ Excel</title>
+  <title>ImgKit: Olah Gambar &amp; Konversi PDF ↔ Excel / Word</title>
   <style>
     :root {
       --bg-paper: #F7F6F2;
@@ -272,6 +272,10 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
+    }
+
+    .direction-row[hidden] {
+      display: none;
     }
 
     .preset-btn {
@@ -660,6 +664,63 @@
       display: none;
     }
 
+    .word-preview-wrap {
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+      padding: 20px 24px;
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .word-preview-wrap[hidden] {
+      display: none;
+    }
+
+    .word-preview-title {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--accent-hover);
+    }
+
+    .word-preview-h1 {
+      margin: 6px 0 0;
+      font-size: 1.06rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .word-preview-h2 {
+      margin: 4px 0 0;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .word-preview-h3 {
+      margin: 2px 0 0;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .word-preview-p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+
+    .word-preview-list {
+      margin: 0;
+      padding-left: 14px;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+
     @media (max-width: 860px) {
       .workbench {
         grid-template-columns: 1fr;
@@ -688,13 +749,13 @@
     <div class="header-inner">
       <div class="brand">
         <h1>ImgKit</h1>
-        <p class="subtitle">Olah gambar &amp; konversi dokumen PDF ↔ Excel secara lokal.</p>
+        <p class="subtitle">Olah gambar &amp; konversi dokumen PDF ↔ Excel &amp; Word secara lokal.</p>
       </div>
       <div class="header-actions">
         <div class="mode-tabs" role="tablist" aria-label="Pilih alat">
           <button type="button" id="tabImageBtn" class="mode-tab" role="tab" aria-selected="true" aria-controls="imageWorkbench">Gambar</button>
           <button type="button" id="tabRemoveBgBtn" class="mode-tab" role="tab" aria-selected="false" aria-controls="imageWorkbench">Hapus Background</button>
-          <button type="button" id="tabDocBtn" class="mode-tab" role="tab" aria-selected="false" aria-controls="docWorkbench">PDF ↔ Excel</button>
+          <button type="button" id="tabDocBtn" class="mode-tab" role="tab" aria-selected="false" aria-controls="docWorkbench">Konversi Dokumen</button>
         </div>
         <button type="button" id="resetBtn" class="btn-secondary">Reset</button>
       </div>
@@ -901,21 +962,23 @@
     </section>
   </main>
 
-  <!-- WORKBENCH 2: PDF <-> EXCEL CONVERTER -->
+  <!-- WORKBENCH 2: PDF <-> EXCEL / WORD CONVERTER -->
   <main id="docWorkbench" class="workbench" role="tabpanel" aria-labelledby="tabDocBtn" hidden>
-    <section class="controls-panel" aria-label="Pengaturan konversi PDF dan Excel">
+    <section class="controls-panel" aria-label="Pengaturan konversi dokumen">
       <div class="field-group">
         <label>1. Arah konversi</label>
         <div class="direction-row" role="group" aria-label="Pilih arah konversi dokumen">
           <button type="button" id="dirPdfToXlBtn" class="preset-btn" data-dir="pdf-to-xlsx" aria-pressed="true">PDF → Excel</button>
           <button type="button" id="dirXlToPdfBtn" class="preset-btn" data-dir="xlsx-to-pdf" aria-pressed="false">Excel → PDF</button>
+          <button type="button" id="dirPdfToDocxBtn" class="preset-btn" data-dir="pdf-to-docx" aria-pressed="false">PDF → Word</button>
+          <button type="button" id="dirDocxToPdfBtn" class="preset-btn" data-dir="docx-to-pdf" aria-pressed="false">Word → PDF</button>
         </div>
       </div>
 
       <div class="field-group">
         <label for="docFileInput">2. Pilih file dokumen</label>
         <input id="docFileInput" class="file-input-sr" type="file" accept=".pdf,application/pdf">
-        <label for="docFileInput" id="docDropZone" class="upload-trigger" tabindex="0" role="button" aria-label="Pilih atau jatuhkan file PDF atau Excel">
+        <label for="docFileInput" id="docDropZone" class="upload-trigger" tabindex="0" role="button" aria-label="Pilih atau jatuhkan file dokumen">
           <span id="docFileNameLabel">Klik atau jatuhkan file PDF di sini</span>
           <span id="docUploadHint" class="upload-hint">Mendukung file PDF berbasis teks (maks 50 MB)</span>
         </label>
@@ -936,7 +999,19 @@
           <option value="portrait">Portrait (A4 Tegak)</option>
           <option value="landscape">Landscape (A4 Mendatar)</option>
         </select>
-        <p class="field-hint">Mendukung .xlsx, .xls, .xlsm, .ods, dan .csv.</p>
+        <p id="pdfOrientationHint" class="field-hint">Mendukung .xlsx, .xls, .xlsm, .ods, dan .csv.</p>
+      </div>
+
+      <div id="pdfToDocxOptions" class="field-group" hidden>
+        <div class="checkbox-row">
+          <input id="unwrapParagraphsCheck" type="checkbox" checked>
+          <label for="unwrapParagraphsCheck">Gabung baris paragraf otomatis</label>
+        </div>
+        <div class="checkbox-row">
+          <input id="pageBreaksCheck" type="checkbox" checked>
+          <label for="pageBreaksCheck">Pisahkan halaman PDF dengan Page Break</label>
+        </div>
+        <p class="field-hint">Mengekstrak teks, heading, format tebal/miring, dan tabel dari PDF menjadi file Word (.docx).</p>
       </div>
 
       <div class="actions">
@@ -952,7 +1027,7 @@
 
       <div id="docEmptyState" class="empty-state">
         <h2>Belum ada dokumen dipilih</h2>
-        <p>Pilih file PDF untuk diekstrak ke Excel (.xlsx), atau pilih Excel/CSV untuk diubah ke PDF rapi.</p>
+        <p id="docEmptyHint">Pilih arah konversi lalu pilih atau jatuhkan file PDF, Excel/CSV, atau Word (.docx) di panel kiri.</p>
       </div>
 
       <div id="docSummaryCard" class="doc-summary-card" hidden>
@@ -969,6 +1044,8 @@
           <tbody id="docTableBody"></tbody>
         </table>
       </div>
+
+      <div id="docWordPreview" class="word-preview-wrap" hidden></div>
 
       <iframe id="docPdfFrame" class="pdf-frame" title="Pratinjau PDF hasil konversi" hidden></iframe>
 
@@ -1454,17 +1531,23 @@
       emptyState.hidden = false;
     }
 
-    // ===== WORKBENCH 2: PDF <-> EXCEL =====
+    // ===== WORKBENCH 2: PDF <-> EXCEL / WORD =====
     const dirPdfToXlBtn = document.getElementById("dirPdfToXlBtn");
     const dirXlToPdfBtn = document.getElementById("dirXlToPdfBtn");
+    const dirDocxToPdfBtn = document.getElementById("dirDocxToPdfBtn");
+    const dirPdfToDocxBtn = document.getElementById("dirPdfToDocxBtn");
     const docFileInput = document.getElementById("docFileInput");
     const docDropZone = document.getElementById("docDropZone");
     const docFileNameLabel = document.getElementById("docFileNameLabel");
     const docUploadHint = document.getElementById("docUploadHint");
     const pdfToXlOptions = document.getElementById("pdfToXlOptions");
     const xlToPdfOptions = document.getElementById("xlToPdfOptions");
+    const pdfOrientationHint = document.getElementById("pdfOrientationHint");
+    const pdfToDocxOptions = document.getElementById("pdfToDocxOptions");
     const mergeSheetsCheck = document.getElementById("mergeSheetsCheck");
     const pdfOrientationSelect = document.getElementById("pdfOrientationSelect");
+    const unwrapParagraphsCheck = document.getElementById("unwrapParagraphsCheck");
+    const pageBreaksCheck = document.getElementById("pageBreaksCheck");
     const convertDocBtn = document.getElementById("convertDocBtn");
 
     const docLoadingBanner = document.getElementById("docLoadingBanner");
@@ -1477,6 +1560,7 @@
     const docTableWrap = document.getElementById("docTableWrap");
     const docTableHead = document.getElementById("docTableHead");
     const docTableBody = document.getElementById("docTableBody");
+    const docWordPreview = document.getElementById("docWordPreview");
     const docPdfFrame = document.getElementById("docPdfFrame");
     const docResultFooter = document.getElementById("docResultFooter");
     const docResultNote = document.getElementById("docResultNote");
@@ -1498,42 +1582,78 @@
 
     function setDocDirection(dir, clearSelected = true) {
       docDirection = dir;
-      const isPdfToXl = dir === "pdf-to-xlsx";
-      dirPdfToXlBtn.setAttribute("aria-pressed", isPdfToXl ? "true" : "false");
-      dirXlToPdfBtn.setAttribute("aria-pressed", !isPdfToXl ? "true" : "false");
-      pdfToXlOptions.hidden = !isPdfToXl;
-      xlToPdfOptions.hidden = isPdfToXl;
-      docFileInput.accept = isPdfToXl
-        ? ".pdf,application/pdf"
-        : ".xlsx,.xls,.xlsm,.ods,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
+
+      dirPdfToXlBtn.setAttribute("aria-pressed", dir === "pdf-to-xlsx" ? "true" : "false");
+      dirXlToPdfBtn.setAttribute("aria-pressed", dir === "xlsx-to-pdf" ? "true" : "false");
+      dirDocxToPdfBtn.setAttribute("aria-pressed", dir === "docx-to-pdf" ? "true" : "false");
+      dirPdfToDocxBtn.setAttribute("aria-pressed", dir === "pdf-to-docx" ? "true" : "false");
+
+      pdfToXlOptions.hidden = dir !== "pdf-to-xlsx";
+      xlToPdfOptions.hidden = dir !== "xlsx-to-pdf" && dir !== "docx-to-pdf";
+      pdfToDocxOptions.hidden = dir !== "pdf-to-docx";
+
+      if (dir === "pdf-to-xlsx" || dir === "pdf-to-docx") {
+        docFileInput.accept = ".pdf,application/pdf";
+      } else if (dir === "docx-to-pdf") {
+        docFileInput.accept = ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      } else {
+        docFileInput.accept = ".xlsx,.xls,.xlsm,.ods,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
+      }
+
+      if (dir === "docx-to-pdf") {
+        pdfOrientationHint.textContent = "Otomatis mengikuti ukuran halaman dokumen Word (.docx), atau pilih A4 Portrait/Landscape.";
+        docUploadHint.textContent = "Mendukung dokumen Word .docx (maks 50 MB)";
+      } else if (dir === "xlsx-to-pdf") {
+        pdfOrientationHint.textContent = "Mendukung .xlsx, .xls, .xlsm, .ods, dan .csv.";
+        docUploadHint.textContent = "Mendukung .xlsx, .xls, .xlsm, .ods, .csv (maks 50 MB)";
+      } else {
+        docUploadHint.textContent = "Mendukung file PDF berbasis teks (maks 50 MB)";
+      }
 
       if (clearSelected) {
         currentDocFile = null;
         docFileInput.value = "";
         convertDocBtn.disabled = true;
-        docFileNameLabel.textContent = isPdfToXl
-          ? "Klik atau jatuhkan file PDF di sini"
-          : "Klik atau jatuhkan file Excel / CSV di sini";
+        if (dir === "docx-to-pdf") {
+          docFileNameLabel.textContent = "Klik atau jatuhkan file Word (.docx) di sini";
+        } else if (dir === "xlsx-to-pdf") {
+          docFileNameLabel.textContent = "Klik atau jatuhkan file Excel / CSV di sini";
+        } else {
+          docFileNameLabel.textContent = "Klik atau jatuhkan file PDF di sini";
+        }
         docEmptyState.hidden = false;
         docSummaryCard.hidden = true;
         docTableWrap.hidden = true;
+        docWordPreview.hidden = true;
         docPdfFrame.hidden = true;
         docResultFooter.hidden = true;
       }
+    }
 
-      docUploadHint.textContent = isPdfToXl
-        ? "Mendukung file PDF berbasis teks (maks 50 MB)"
-        : "Mendukung .xlsx, .xls, .xlsm, .ods, .csv (maks 50 MB)";
+    function targetLabelForDirection(dir) {
+      if (dir === "pdf-to-xlsx") return "Target: Excel (.xlsx)";
+      if (dir === "pdf-to-docx") return "Target: Word (.docx)";
+      return "Target: PDF (.pdf)";
     }
 
     function loadSelectedDoc(file) {
       if (!file) return;
       clearDocError();
       const lower = file.name.toLowerCase();
-      if (lower.endsWith(".pdf") && docDirection !== "pdf-to-xlsx") {
-        setDocDirection("pdf-to-xlsx", false);
-      } else if (/\.(xlsx|xls|xlsm|ods|csv)$/.test(lower) && docDirection !== "xlsx-to-pdf") {
-        setDocDirection("xlsx-to-pdf", false);
+      if (lower.endsWith(".pdf")) {
+        if (docDirection === "docx-to-pdf") {
+          setDocDirection("pdf-to-docx", false);
+        } else if (docDirection === "xlsx-to-pdf") {
+          setDocDirection("pdf-to-xlsx", false);
+        }
+      } else if (/\.(docx|doc)$/.test(lower)) {
+        if (docDirection !== "docx-to-pdf") {
+          setDocDirection("docx-to-pdf", false);
+        }
+      } else if (/\.(xlsx|xls|xlsm|ods|csv)$/.test(lower)) {
+        if (docDirection !== "xlsx-to-pdf") {
+          setDocDirection("xlsx-to-pdf", false);
+        }
       }
 
       currentDocFile = file;
@@ -1547,9 +1667,11 @@
       docEmptyState.hidden = true;
       docSummaryCard.hidden = false;
       docSummaryTitle.textContent = file.name;
-      docSummaryMeta.textContent = formatBytes(file.size) + " • " + (docDirection === "pdf-to-xlsx" ? "Target: Excel (.xlsx)" : "Target: PDF (.pdf)");
+      docSummaryMeta.textContent = formatBytes(file.size) + " • " + targetLabelForDirection(docDirection);
       docBadge.textContent = "Siap dikonversi";
       docTableWrap.hidden = true;
+      docWordPreview.hidden = true;
+      docWordPreview.innerHTML = "";
       docPdfFrame.hidden = true;
       docPdfFrame.removeAttribute("src");
       docResultFooter.hidden = true;
@@ -1595,8 +1717,59 @@
       docTableWrap.hidden = false;
     }
 
+    function renderWordPreview(preview) {
+      docWordPreview.innerHTML = "";
+      if (!preview || !preview.blocks || preview.blocks.length === 0) {
+        docWordPreview.hidden = true;
+        return;
+      }
+
+      for (const block of preview.blocks) {
+        if (block.kind === "table" && block.rows && block.rows.length > 0) {
+          const tbl = document.createElement("table");
+          tbl.className = "preview-table";
+          const tbody = document.createElement("tbody");
+          block.rows.forEach((row, rIdx) => {
+            const tr = document.createElement("tr");
+            for (const cell of row) {
+              const el = document.createElement(rIdx === 0 ? "th" : "td");
+              el.textContent = cell;
+              tr.appendChild(el);
+            }
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+          docWordPreview.appendChild(tbl);
+          continue;
+        }
+
+        const tag = block.kind === "title" || block.kind === "heading1"
+          ? "h3"
+          : block.kind === "heading2" || block.kind === "heading3"
+            ? "h4"
+            : "p";
+        const el = document.createElement(tag);
+        el.className = block.kind === "title"
+          ? "word-preview-title"
+          : block.kind === "heading1"
+            ? "word-preview-h1"
+            : block.kind === "heading2"
+              ? "word-preview-h2"
+              : block.kind === "heading3"
+                ? "word-preview-h3"
+                : block.kind === "list"
+                  ? "word-preview-list"
+                  : "word-preview-p";
+        el.textContent = block.text || "";
+        docWordPreview.appendChild(el);
+      }
+      docWordPreview.hidden = false;
+    }
+
     dirPdfToXlBtn.addEventListener("click", () => setDocDirection("pdf-to-xlsx", true));
     dirXlToPdfBtn.addEventListener("click", () => setDocDirection("xlsx-to-pdf", true));
+    dirDocxToPdfBtn.addEventListener("click", () => setDocDirection("docx-to-pdf", true));
+    dirPdfToDocxBtn.addEventListener("click", () => setDocDirection("pdf-to-docx", true));
 
     docFileInput.addEventListener("change", () => {
       if (docFileInput.files && docFileInput.files[0]) {
@@ -1638,6 +1811,8 @@
           direction: docDirection,
           merge_sheets: mergeSheetsCheck.checked ? "true" : "false",
           orientation: pdfOrientationSelect.value,
+          unwrap_paragraphs: unwrapParagraphsCheck.checked ? "true" : "false",
+          page_breaks: pageBreaksCheck.checked ? "true" : "false",
           filename: currentDocFile.name
         });
 
@@ -1652,7 +1827,12 @@
         }
 
         const blob = await res.blob();
-        const ext = res.headers.get("X-Output-Ext") || (docDirection === "pdf-to-xlsx" ? "xlsx" : "pdf");
+        const defaultExt = docDirection === "pdf-to-xlsx"
+          ? "xlsx"
+          : docDirection === "pdf-to-docx"
+            ? "docx"
+            : "pdf";
+        const ext = res.headers.get("X-Output-Ext") || defaultExt;
         const srcSummary = res.headers.get("X-Source-Summary") || "";
         const outSummary = res.headers.get("X-Output-Summary") || "";
         const previewB64 = res.headers.get("X-Doc-Preview");
@@ -1666,11 +1846,29 @@
 
         if (ext === "pdf") {
           docTableWrap.hidden = true;
+          docWordPreview.hidden = true;
           docPdfFrame.src = docOutObjectUrl;
           docPdfFrame.hidden = false;
           docResultNote.textContent = "PDF siap diunduh (" + formatBytes(blob.size) + ").";
           docDownloadLink.textContent = "Unduh PDF (.pdf)";
+        } else if (ext === "docx") {
+          docTableWrap.hidden = true;
+          docPdfFrame.hidden = true;
+          docPdfFrame.removeAttribute("src");
+          let previewNote = "";
+          if (previewB64) {
+            try {
+              const preview = JSON.parse(decodeBase64Utf8(previewB64));
+              renderWordPreview(preview);
+              previewNote = "Pratinjau isi dokumen (" + preview.total_paragraphs + " paragraf, " + preview.total_tables + " tabel).";
+            } catch (_) {
+              docWordPreview.hidden = true;
+            }
+          }
+          docResultNote.textContent = previewNote || ("File Word siap diunduh (" + formatBytes(blob.size) + ").");
+          docDownloadLink.textContent = "Unduh Word (.docx)";
         } else {
+          docWordPreview.hidden = true;
           docPdfFrame.hidden = true;
           docPdfFrame.removeAttribute("src");
           let previewNote = "";
@@ -1703,10 +1901,14 @@
       clearDocError();
       mergeSheetsCheck.checked = false;
       pdfOrientationSelect.value = "auto";
+      unwrapParagraphsCheck.checked = true;
+      pageBreaksCheck.checked = true;
       if (docOutObjectUrl) {
         URL.revokeObjectURL(docOutObjectUrl);
         docOutObjectUrl = null;
       }
+      docWordPreview.innerHTML = "";
+      docWordPreview.hidden = true;
       docPdfFrame.removeAttribute("src");
       setDocDirection("pdf-to-xlsx", true);
     }

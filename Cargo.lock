@@ -527,8 +527,10 @@ dependencies = [
  "calamine",
  "image",
  "lopdf",
+ "quick-xml",
  "rust_xlsxwriter",
  "tiny_http",
+ "zip",
 ]
 
 [[package]]
