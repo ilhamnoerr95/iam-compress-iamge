@@ -1,5 +1,6 @@
 mod doc_ops;
 mod image_ops;
+mod image_pdf_ops;
 mod watermark_ops;
 mod word_ops;
 
@@ -7,6 +8,7 @@ use doc_ops::{excel_to_pdf, pdf_to_xlsx, preview_to_json, PdfOrientation};
 use image_ops::{
     parse_hex_color, process_image, BgRemoveMode, BgRemoveOptions, OutputFormat, ProcessOptions,
 };
+use image_pdf_ops::{images_to_pdf, PageLayout, MAX_IMAGES};
 use watermark_ops::{WatermarkLayout, WatermarkOptions, MAX_TEXT_CHARS};
 use word_ops::{docx_to_pdf, pdf_to_docx};
 use std::collections::HashMap;
@@ -15,6 +17,7 @@ use std::process::Command;
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
 const INDEX_HTML: &str = include_str!("index.html");
+const IMG_PDF_JS: &str = include_str!("img_pdf.js");
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
 
 fn main() {
@@ -44,6 +47,15 @@ fn main() {
                 let mut resp = Response::from_string(INDEX_HTML);
                 resp.add_header(header("Content-Type", "text/html; charset=utf-8"));
                 let _ = request.respond(resp);
+            }
+            (Method::Get, "/img-pdf.js") => {
+                let mut resp = Response::from_string(IMG_PDF_JS);
+                resp.add_header(header("Content-Type", "text/javascript; charset=utf-8"));
+                let _ = request.respond(resp);
+            }
+            (Method::Post, "/api/images-to-pdf") => {
+                let response = handle_images_to_pdf(&mut request, query);
+                let _ = request.respond(response);
             }
             (Method::Post, "/api/process") => {
                 let response = handle_process(&mut request, query);
@@ -244,6 +256,55 @@ fn handle_doc_convert(
                     resp.add_header(header("X-Doc-Preview", &base64_encode(json.as_bytes())));
                 }
             }
+            resp
+        }
+        Err(msg) => error_response(400, &msg),
+    }
+}
+
+/// Body is the images concatenated in order; `sizes` lists each image's byte length.
+fn handle_images_to_pdf(
+    request: &mut tiny_http::Request,
+    query: &str,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let params = parse_query(query);
+    let layout = match PageLayout::from_str(params.get("layout").map(String::as_str).unwrap_or("a4")) {
+        Ok(l) => l,
+        Err(msg) => return error_response(400, &msg),
+    };
+    let sizes: Result<Vec<usize>, _> = percent_decode(params.get("sizes").map(String::as_str).unwrap_or(""))
+        .split(',')
+        .map(|s| s.trim().parse::<usize>())
+        .collect();
+    let sizes = match sizes {
+        Ok(s) if !s.is_empty() && s.len() <= MAX_IMAGES && s.iter().all(|&n| n > 0) => s,
+        Ok(s) if s.len() > MAX_IMAGES => {
+            return error_response(400, &format!("Maksimal {MAX_IMAGES} gambar per PDF."))
+        }
+        _ => return error_response(400, "Daftar ukuran gambar tidak valid."),
+    };
+
+    let body = match read_request_body(request, "gambar") {
+        Ok(b) => b,
+        Err((code, msg)) => return error_response(code, &msg),
+    };
+    if sizes.iter().sum::<usize>() != body.len() {
+        return error_response(400, "Data gambar tidak lengkap, coba unggah ulang.");
+    }
+
+    let mut parts = Vec::with_capacity(sizes.len());
+    let mut start = 0;
+    for n in sizes {
+        parts.push(&body[start..start + n]);
+        start += n;
+    }
+
+    match images_to_pdf(&parts, layout) {
+        Ok(res) => {
+            let mut resp = Response::from_data(res.bytes);
+            resp.add_header(header("Content-Type", "application/pdf"));
+            resp.add_header(header("X-Output-Ext", "pdf"));
+            resp.add_header(header("X-Page-Count", &res.page_count.to_string()));
             resp
         }
         Err(msg) => error_response(400, &msg),

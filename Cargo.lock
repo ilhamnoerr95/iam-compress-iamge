@@ -525,6 +525,7 @@ name = "imgkit"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "flate2",
  "image",
  "lopdf",
  "quick-xml",

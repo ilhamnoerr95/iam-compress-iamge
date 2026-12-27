@@ -31,6 +31,12 @@ Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar se
   - Opsi penggabungan baris paragraf otomatis dan pemisah halaman (*Page Break*).
 - **Pratinjau Dokumen**: Menampilkan ringkasan dokumen serta pratinjau tabel, isi dokumen Word, atau pratinjau PDF langsung di browser sebelum diunduh.
 
+### 3. Gabung Gambar ke PDF (JPG / JPEG / PNG → PDF)
+- Pilih 1 atau lebih gambar (maks. 100 gambar, total 50 MB). Semua gambar digabung menjadi **1 file PDF**, 1 gambar per halaman.
+- Atur urutan halaman dengan tombol **Naik** / **Turun**, atau hapus gambar dari daftar.
+- Ukuran halaman: **A4** (tegak/mendatar otomatis mengikuti gambar, margin 1 cm) atau **Sesuai ukuran gambar**.
+- JPG/JPEG disematkan apa adanya tanpa kompresi ulang (kualitas utuh). PNG transparan tetap transparan. Rotasi EXIF dari kamera HP ikut diterapkan.
+
 ---
 
 ## Teknologi & Dependensi
@@ -38,8 +44,8 @@ Aplikasi utilitas lokal berbasis Rust dan antarmuka web untuk mengolah gambar se
 - **Bahasa**: Rust (Edition 2021)
 - **Server HTTP Lokal**: `tiny_http` (batas unggah maks. 50 MB per permintaan)
 - **Pemrosesan Gambar**: `image`
-- **Pemrosesan Dokumen**: `calamine`, `lopdf`, `rust_xlsxwriter`, `quick-xml`, `zip`
-- **Antarmuka Web**: HTML, CSS, dan JavaScript vanilla yang disematkan langsung ke binary (`src/index.html`)
+- **Pemrosesan Dokumen**: `calamine`, `lopdf`, `rust_xlsxwriter`, `quick-xml`, `zip`, `flate2` (kompresi gambar PNG di PDF)
+- **Antarmuka Web**: HTML, CSS, dan JavaScript vanilla yang disematkan langsung ke binary (`src/index.html`, `src/img_pdf.js`)
 
 ---
 
@@ -68,10 +74,13 @@ cargo run --release -- --no-open
 ├── Cargo.toml
 ├── Cargo.lock
 └── src/
-    ├── main.rs        # HTTP server lokal, routing API (/api/process, /api/doc/convert)
+    ├── main.rs        # HTTP server lokal, routing API (/api/process, /api/doc/convert, /api/images-to-pdf)
     ├── image_ops.rs   # Logika resize, konversi format, kompresi, & hapus/ganti background
     ├── doc_ops.rs       # Logika konversi PDF ↔ Excel dan pembuatan pratinjau
     ├── word_ops.rs      # Logika konversi Word (.docx) ↔ PDF
+    ├── image_pdf_ops.rs # Gabung beberapa gambar JPG/PNG menjadi 1 PDF
+    ├── watermark_ops.rs # Watermark teks & grayscale
+    ├── img_pdf.js       # UI tab "Gambar → PDF"
     └── index.html       # Antarmuka web single-page (SPA)
 ```
 
